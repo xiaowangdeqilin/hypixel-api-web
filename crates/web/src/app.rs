@@ -273,6 +273,8 @@ pub fn App() -> Html {
         } else {
             welcome_view(&navigate, &on_search_submit, &settings.api_key)
         }
+    } else if route.section == Section::SkyBlock || route.section == Section::Guild {
+        player_prompt_view(&on_search_submit)
     } else {
         welcome_view(&navigate, &on_search_submit, &settings.api_key)
     };
@@ -289,6 +291,32 @@ pub fn App() -> Html {
                     <span class="muted">{ "数据来源：api.hypixel.net · 玩家密钥仅保存在本地浏览器" }</span>
                 </div>
             </footer>
+        </div>
+    }
+}
+
+fn player_prompt_view(on_search: &Callback<String>) -> Html {
+    let suggestions = SUGGESTED_PLAYERS
+        .iter()
+        .map(|(name, desc)| {
+            let name_owned = (*name).to_string();
+            let n = name_owned.clone();
+            let cb = on_search.clone();
+            html! {
+                <button class="profile-chip" onclick={Callback::from(move |_| cb.emit(n.clone()))}>
+                    <strong>{ name_owned }</strong>
+                    <span class="muted">{ " · " } { *desc }</span>
+                </button>
+            }
+        })
+        .collect::<Vec<Html>>();
+
+    html! {
+        <div class="container">
+            { crate::components::common::alert("info", "请先搜索玩家", "在顶部搜索框输入玩家名或 UUID，即可查看该玩家的 SkyBlock 档案、装备、技能与公会数据。也可以点击下方快捷玩家。") }
+            <div class="profile-switcher">
+                { for suggestions }
+            </div>
         </div>
     }
 }

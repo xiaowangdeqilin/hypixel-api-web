@@ -504,7 +504,7 @@ pub struct BazaarResponse {
     pub cause: Option<String>,
     #[serde(default)]
     pub products: BTreeMap<String, BazaarProduct>,
-    #[serde(default)]
+    #[serde(rename = "lastUpdated", default)]
     pub last_updated: Option<i64>,
 }
 
@@ -557,7 +557,7 @@ pub struct AuctionsResponse {
     pub total_pages: i64,
     #[serde(rename = "totalAuctions", default)]
     pub total_auctions: i64,
-    #[serde(default)]
+    #[serde(rename = "lastUpdated", default)]
     pub last_updated: Option<i64>,
     #[serde(default)]
     pub auctions: Vec<Auction>,
