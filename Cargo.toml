@@ -4,9 +4,11 @@ members = ["crates/hypixel-core", "crates/web"]
 
 [workspace.package]
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "MIT"
-authors = ["hypixel-api-web contributors"]
+authors = ["xiaowangdeqilin and hypixel-api-web contributors"]
+repository = "https://github.com/xiaowangdeqilin/hypixel-api-web"
+homepage = "https://xiaowangdeqilin.github.io/hypixel-api-web/"
 
 [profile.release]
 opt-level = "s"

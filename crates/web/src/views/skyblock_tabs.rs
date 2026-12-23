@@ -1,7 +1,9 @@
 //! SkyBlock 各分区标签页：对标 SkyCrypt 的高信息密度中文视图。
 
 use crate::components::common;
-use hypixel_core::analytics::{self, SkillSummary, CORE_SKILL_COUNT, SLAYER_BOSSES};
+use hypixel_core::analytics::{
+    self, skyblock_level_label, SkillSummary, CORE_SKILL_COUNT, SLAYER_BOSSES,
+};
 use hypixel_core::leveling;
 use hypixel_core::models::{
     BazaarResponse, JsonMap, SkillsResource, SkyblockMember, SkyblockProfile,
@@ -291,18 +293,21 @@ fn render_overview(
     let top_kpis = kpi_strip(vec![
         kpi(
             "SkyBlock 等级",
-            num(summary.skyblock_level),
-            "由 SkyBlock 经验估算".to_string(),
+            skyblock_level_label(summary.skyblock_level, summary.skyblock_level_progress),
+            "整数等级 · 100 XP/级".to_string(),
         ),
         kpi(
             "估算净值",
             num(summary.networth),
-            format!("去装饰化 {}", num(summary.non_cosmetic_networth)),
+            format!(
+                "去装饰化 {} · 基于 Bazaar 行情的估算值，与 SkyCrypt/Elite 口径可能不同",
+                num(summary.non_cosmetic_networth)
+            ),
         ),
         kpi(
             "平均技能等级",
             num(summary.skill_average),
-            "核心 8 项技能均值".to_string(),
+            "10 项技能整数等级均值（对齐 SkyCrypt）".to_string(),
         ),
         kpi(
             "总屠夫经验",
@@ -362,7 +367,7 @@ fn render_overview(
     }
     let core_card = common::card("核心属性一览", core_rows);
 
-    // 技能进度概览（前 8 项）
+    // 技能进度概览（参与平均的前 10 项）
     let mut skill_nodes = Vec::new();
     for s in summary.skills.iter().take(CORE_SKILL_COUNT) {
         let res = skills.and_then(|r| r.skills.get(s.key.as_str()));
@@ -386,7 +391,7 @@ fn render_overview(
     }
     skill_nodes.push(html! {
         <div class="muted" style="font-size:11px;margin-top:8px;">
-            { format!("核心技能平均等级：{} · 总技能经验：{}", num(summary.skill_average), num(summary.skills.iter().map(|s| s.xp).sum::<f64>())) }
+            { format!("平均技能等级（10 项整数等级均值）：{} · 总技能经验：{}", num(summary.skill_average), num(summary.skills.iter().map(|s| s.xp).sum::<f64>())) }
         </div>
     });
     let skill_card = common::card("技能进度概览", skill_nodes);
@@ -501,6 +506,10 @@ fn render_overview(
                 "银行".to_string()
             } else if k == "Pets" {
                 "宠物".to_string()
+            } else if k == "Unmatched items (rarity baseline)" {
+                "未匹配物品基础估值".to_string()
+            } else if k == "Pets (rarity baseline)" {
+                "宠物基础估值".to_string()
             } else if let Some(rest) = k.strip_prefix("inventory.") {
                 format!("物品·{}", common::title_case(rest))
             } else {
@@ -523,6 +532,12 @@ fn render_overview(
                 { "未提供 Bazaar 行情，物品部分暂按 0 估算。" }
             </div>
         });
+    } else {
+        networth_nodes.push(html! {
+            <div class="muted" style="font-size:11px;">
+                { "未匹配 Bazaar 的物品与宠物按稀有度给保守基础估值（已单列）；基于 Bazaar 行情的估算值，与 SkyCrypt/Elite 口径可能不同。" }
+            </div>
+        });
     }
     let networth_card = common::card("净值构成", networth_nodes);
 
@@ -531,7 +546,7 @@ fn render_overview(
     api_nodes.push(common::alert(
         "info",
         "数据来源与精度说明",
-        "数据直接来自 Hypixel Public API；物品估值基于 Bazaar 即时卖价，不含拍卖行成交价，故净值为近似值。",
+        "数据直接来自 Hypixel Public API；物品估值以 Bazaar 即时卖价为主，无行情的稀有物品按稀有度给保守基础价，不含拍卖行成交价，与 SkyCrypt/Elite 口径可能不同。",
     ));
     if bazaar.is_none() {
         api_nodes.push(common::alert(
@@ -744,7 +759,7 @@ fn render_gear(member: &SkyblockMember, bazaar: Option<&BazaarResponse>) -> Html
         kpi(
             "物品总估值",
             num(total_value),
-            "基于 Bazaar 卖价估算".to_string(),
+            "Bazaar 卖价 + 未匹配物品稀有度基础估值".to_string(),
         ),
         kpi(
             "物品总数",
@@ -939,13 +954,13 @@ fn render_skills(
         kpi(
             "平均技能等级",
             num(summary.skill_average),
-            "核心 8 项技能均值".to_string(),
+            "10 项技能整数等级均值（对齐 SkyCrypt）".to_string(),
         ),
         kpi("总技能经验", num(total_xp), "全部技能合计".to_string()),
         kpi(
             "SkyBlock 等级",
-            num(summary.skyblock_level),
-            "由等级经验估算".to_string(),
+            skyblock_level_label(summary.skyblock_level, summary.skyblock_level_progress),
+            "整数等级 · 100 XP/级".to_string(),
         ),
         kpi(
             "最高技能",
@@ -972,16 +987,16 @@ fn render_skills(
         .collect();
 
     let note = if skills.is_some() {
-        "最大等级与经验曲线来自 Hypixel 技能资源".to_string()
+        "最大等级与经验曲线来自 Hypixel 技能资源；平均技能等级为 10 项技能整数等级的算术平均，排除 Runecrafting / Social / Dungeoneering，对齐 SkyCrypt 口径。".to_string()
     } else {
-        "未获取技能资源，当前按内置曲线与 60 级上限计算".to_string()
+        "未获取技能资源，当前按内置曲线与 60 级上限计算；平均技能等级为 10 项技能整数等级的算术平均，排除 Runecrafting / Social / Dungeoneering，对齐 SkyCrypt 口径。".to_string()
     };
 
     html! {
         <>
             { top_kpis }
             <div class="grid grid-2">
-                { common::card("核心技能", core) }
+                { common::card("核心技能（计入平均的 10 项）", core) }
                 { common::card("非核心技能", extra) }
             </div>
             { common::alert("info", "等级计算说明", &note) }
@@ -1688,6 +1703,7 @@ fn render_misc(member: &SkyblockMember, profile: &SkyblockProfile) -> Html {
     let stats = member.player_stats.as_ref().unwrap_or(&empty);
 
     let found_souls = rift_souls(rift);
+    let summary = analytics::summarize(member, profile, None, None);
     let hotm = get_f64(mining, "level");
     let powder = mining.get("powder").unwrap_or(&empty);
     let powder_total = powder
@@ -1698,6 +1714,11 @@ fn render_misc(member: &SkyblockMember, profile: &SkyblockProfile) -> Html {
     let garden_empty = garden.as_object().map(|m| m.is_empty()).unwrap_or(true);
 
     let top_kpis = kpi_strip(vec![
+        kpi(
+            "SkyBlock 等级",
+            skyblock_level_label(summary.skyblock_level, summary.skyblock_level_progress),
+            "整数等级 · 100 XP/级".to_string(),
+        ),
         kpi(
             "裂隙灵魂",
             num(found_souls as f64),

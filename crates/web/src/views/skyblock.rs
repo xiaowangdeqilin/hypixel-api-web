@@ -4,7 +4,7 @@ use crate::api;
 use crate::components::common;
 use crate::state::{self, PlayerUuid};
 use crate::views::skyblock_tabs::{self, SkyblockTab};
-use hypixel_core::analytics::summarize;
+use hypixel_core::analytics::{skyblock_level_label, summarize};
 use hypixel_core::models::{BazaarResponse, SkillsResource, SkyblockMember, SkyblockProfile};
 use yew::prelude::*;
 
@@ -412,14 +412,21 @@ pub fn SkyblockView(props: &SkyblockProps) -> Html {
 
             // 总览 KPI 条
             <div class="kpi-grid">
-                {common::kpi("SkyBlock 等级", common::format_num(summary.skyblock_level), String::new())}
-                {common::kpi("平均技能等级", common::format_num(summary.skill_average), "8 项核心技能均值".to_string())}
+                {common::kpi(
+                    "SkyBlock 等级",
+                    skyblock_level_label(summary.skyblock_level, summary.skyblock_level_progress),
+                    "整数等级 · 100 XP/级".to_string(),
+                )}
+                {common::kpi("平均技能等级", common::format_num(summary.skill_average), "10 项技能整数等级均值（对齐 SkyCrypt）".to_string())}
                 {common::kpi("金币", common::format_num(summary.purse), "口袋金币".to_string())}
                 {common::kpi("银行余额", common::format_num(summary.bank), "档案银行".to_string())}
                 {common::kpi(
                     "估算净值",
                     common::format_num(summary.networth),
-                    format!("非装饰净值 {}", common::format_num(summary.non_cosmetic_networth)),
+                    format!(
+                        "非装饰净值 {} · 基于 Bazaar 行情的估算值，与 SkyCrypt/Elite 口径可能不同",
+                        common::format_num(summary.non_cosmetic_networth)
+                    ),
                 )}
                 {common::kpi("Fairy Souls", common::format_num(summary.fairy_souls as f64), "童话灵魂".to_string())}
                 {common::kpi("Slayer 总经验", common::format_num(summary.total_slayer_xp), "赏金猎人".to_string())}

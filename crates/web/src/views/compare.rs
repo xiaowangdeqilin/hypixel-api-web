@@ -5,7 +5,7 @@ use crate::components::common::{
     alert, card, empty_state, format_num, kpi, loading, pill, section_title,
 };
 use crate::state;
-use hypixel_core::analytics::summarize;
+use hypixel_core::analytics::{skyblock_level_label, summarize};
 use hypixel_core::leveling::network_level;
 use hypixel_core::models::SkyblockMember;
 use wasm_bindgen::JsCast;
@@ -22,6 +22,7 @@ struct SideMetrics {
     profile_name: String,
     network_level: f64,
     skyblock_level: f64,
+    skyblock_level_progress: f64,
     avg_skill: f64,
     purse: f64,
     bank: f64,
@@ -30,6 +31,24 @@ struct SideMetrics {
     catacombs_level: f64,
     fairy_souls: f64,
     pet_count: f64,
+}
+
+struct CompareRow {
+    label: &'static str,
+    va: f64,
+    vb: f64,
+    text_a: String,
+    text_b: String,
+}
+
+fn numeric_row(label: &'static str, va: f64, vb: f64) -> CompareRow {
+    CompareRow {
+        label,
+        va,
+        vb,
+        text_a: format_num(va),
+        text_b: format_num(vb),
+    }
 }
 
 fn input_value(e: &InputEvent) -> Option<String> {
@@ -99,6 +118,7 @@ async fn load_side(name: &str, key: &str) -> Result<SideMetrics, String> {
             .unwrap_or_else(|| "未命名档案".to_string()),
         network_level: network_level(player.network_exp.unwrap_or(0.0)),
         skyblock_level: summary.skyblock_level,
+        skyblock_level_progress: summary.skyblock_level_progress,
         avg_skill: summary.skill_average,
         purse: summary.purse,
         bank: summary.bank,
@@ -238,26 +258,32 @@ pub fn CompareView(props: &CompareProps) -> Html {
 
     let has_key = !api_key.trim().is_empty();
 
-    let rows: Vec<(&'static str, f64, f64)> = match (side_a.as_ref(), side_b.as_ref()) {
+    let rows: Vec<CompareRow> = match (side_a.as_ref(), side_b.as_ref()) {
         (Some(a), Some(b)) => vec![
-            ("Network Level", a.network_level, b.network_level),
-            ("SkyBlock Level", a.skyblock_level, b.skyblock_level),
-            ("平均技能", a.avg_skill, b.avg_skill),
-            ("Purse", a.purse, b.purse),
-            ("Bank", a.bank, b.bank),
-            ("估算净值", a.net_worth, b.net_worth),
-            ("Slayer 总 XP", a.slayer_total_xp, b.slayer_total_xp),
-            ("Catacombs 等级", a.catacombs_level, b.catacombs_level),
-            ("Fairy Souls", a.fairy_souls, b.fairy_souls),
-            ("宠物数", a.pet_count, b.pet_count),
+            numeric_row("Network Level", a.network_level, b.network_level),
+            CompareRow {
+                label: "SkyBlock Level",
+                va: a.skyblock_level,
+                vb: b.skyblock_level,
+                text_a: skyblock_level_label(a.skyblock_level, a.skyblock_level_progress),
+                text_b: skyblock_level_label(b.skyblock_level, b.skyblock_level_progress),
+            },
+            numeric_row("平均技能", a.avg_skill, b.avg_skill),
+            numeric_row("Purse", a.purse, b.purse),
+            numeric_row("Bank", a.bank, b.bank),
+            numeric_row("估算净值", a.net_worth, b.net_worth),
+            numeric_row("Slayer 总 XP", a.slayer_total_xp, b.slayer_total_xp),
+            numeric_row("Catacombs 等级", a.catacombs_level, b.catacombs_level),
+            numeric_row("Fairy Souls", a.fairy_souls, b.fairy_souls),
+            numeric_row("宠物数", a.pet_count, b.pet_count),
         ],
         _ => Vec::new(),
     };
 
     let compare_rows_html: Vec<Html> = rows
         .iter()
-        .copied()
-        .map(|(label, va, vb)| {
+        .map(|row| {
+            let (label, va, vb) = (row.label, row.va, row.vb);
             let pa = va.max(0.0);
             let pb = vb.max(0.0);
             let total = pa + pb;
@@ -273,7 +299,7 @@ pub fn CompareView(props: &CompareProps) -> Html {
             html! {
                 <tr>
                     <td>{ label }</td>
-                    <td class="num">{ format_num(va) }</td>
+                    <td class="num">{ row.text_a.clone() }</td>
                     <td>
                         <div class="progress" style="display:flex">
                             <div
@@ -286,7 +312,7 @@ pub fn CompareView(props: &CompareProps) -> Html {
                             ></div>
                         </div>
                     </td>
-                    <td class="num">{ format_num(vb) }</td>
+                    <td class="num">{ row.text_b.clone() }</td>
                     <td>{ pill(leader, leader_cls) }</td>
                 </tr>
             }
@@ -358,12 +384,12 @@ pub fn CompareView(props: &CompareProps) -> Html {
                 <div class="spacer" />
                 <div class="kpi-grid">
                     { kpi("玩家 A", a.display_name.clone(), format!("档案：{}", a.profile_name)) }
-                    { kpi("A 估算净值", format_num(a.net_worth), format!("Network Level {}", format_num(a.network_level))) }
+                    { kpi("A 估算净值", format_num(a.net_worth), format!("Network Level {} · 基于 Bazaar 行情的估算值，与 SkyCrypt/Elite 口径可能不同", format_num(a.network_level))) }
                     { kpi("玩家 B", b.display_name.clone(), format!("档案：{}", b.profile_name)) }
-                    { kpi("B 估算净值", format_num(b.net_worth), format!("Network Level {}", format_num(b.network_level))) }
+                    { kpi("B 估算净值", format_num(b.net_worth), format!("Network Level {} · 基于 Bazaar 行情的估算值，与 SkyCrypt/Elite 口径可能不同", format_num(b.network_level))) }
                 </div>
 
-                { section_title("指标对比", "青色为 A，橙色为 B") }
+                { section_title("指标对比", "青色为 A，橙色为 B · SkyBlock Level 显示整数等级与 100 XP 进度") }
                 <div class="card">
                     <table class="table">
                         <thead>

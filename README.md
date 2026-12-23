@@ -67,11 +67,12 @@ python3 -m http.server 8000 -d docs
 | 模块 | 说明 |
 | --- | --- |
 | 玩家查询 | 按用户名或 UUID 查询玩家信息、游戏时长、等级、在线状态与主要小游戏统计 |
-| SkyBlock 分区 | 玩家资料、技能与 Collections、宠物、装备、背包、净资产与 Profile 切换 |
-| 公会查询 | 公会名称、等级、成员列表、经验与公会统计 |
-| 市场行情 | Bazaar 商品买卖价与成交量、Auction House 拍卖概览 |
-| 服务器状态 | Hypixel 各模式在线人数与服务器运行状态 |
-| 本地密钥管理 | 浏览器本地保存 / 清除 API Key，支持会话级或持久保存 |
+| SkyBlock 分区 | 档案切换（含 ironman/bingo）、10 个子标签（总览 / 装备背包 NBT 解码 / 宠物 / 技能 / Slayer / 地牢 / 收藏 / 配饰 / Bestiary / 杂项）、估算净值与纯 Rust SVG 图表 |
+| 公会查询 | 公会名称、成员列表、经验趋势与周贡献排行、搜索分页 |
+| 市场行情 | Bazaar 商品买卖价差与成交量排序、Auction House 全服拍卖检索与分页 |
+| 服务器状态 | 在线人数分布、Watchdog 封禁统计、SkyBlock 更新公告 |
+| 玩家对比 | A/B 双玩家核心指标并排对比 |
+| 本地密钥管理 | 浏览器本地保存 / 清除 API Key，支持会话级或持久保存，显示 API 配额剩余 |
 
 ## 快捷键
 
@@ -88,12 +89,28 @@ python3 -m http.server 8000 -d docs
 
 - 数据来自 [Hypixel Public API](https://api.hypixel.net/)（需自备 API Key，并遵守 Hypixel API 使用条款与速率限制）。
 - 产品形态参考 [SkyCrypt](https://sky.shiiyu.moe/) 与 [EliteAPI](https://eliteapi.dev/) 等优秀社区工具，感谢它们对 Hypixel 玩家数据生态的贡献。
-- 技术栈：Rust、Yew、wasm-bindgen、wasm-pack、WebAssembly、GitHub Pages。
+- 计算口径参考 Hypixel 官方 `/v2/resources/skyblock/skills`（0.28.x）与 NEU `constants/leveling.json`，并与 SkyCrypt / SkyPrizm / Plancke 的显示值做过对标校验。
+- 技术栈：Rust 1.100+（edition 2024）、Yew、wasm-bindgen、wasm-pack、WebAssembly、GitHub Pages；除自动生成的 WASM 加载胶水与 HTML/CSS 外，全部逻辑均为 Rust。
 
 ## 免责声明
 
 本项目为**非官方社区项目**，与 Hypixel Studios / Hypixel Network 无任何隶属、背书或合作关系。使用本项目产生的 API 请求频率、账号数据访问与密钥保管风险由用户自行承担；请勿将 API Key 泄露给第三方。
 
+## 一键安装包
+
+无需 Rust 工具链即可运行预编译版本：
+
+| 平台 | 命令 |
+| --- | --- |
+| Linux / macOS | `./install.sh`（安装并启动）或 `./start.sh`（免安装预览） |
+| Windows | 双击 `start.bat`，或 `powershell -ExecutionPolicy Bypass -File install.ps1` |
+
+安装包内含 `app/` 预编译站点、`LICENSE` 与说明文档，安装过程完全离线，不联网、不收集数据。默认访问 `http://127.0.0.1:8080/`。
+
+从源码构建则需要 Rust 1.100+、`wasm32-unknown-unknown` 目标与 `wasm-pack`，执行 `bash scripts/build.sh`。
+
 ## 许可证
 
-MIT License，详见 `Cargo.toml` 中的许可证声明。
+本项目采用 **MIT License** 开源，完整条款见 [LICENSE](LICENSE) 文件；`Cargo.toml` 中亦声明 `license = "MIT"`。
+
+允许自由使用、复制、修改、合并、发布、分发、再授权与销售，唯一条件是保留版权声明与许可声明。软件按「原样」提供，不附带任何明示或暗示担保。

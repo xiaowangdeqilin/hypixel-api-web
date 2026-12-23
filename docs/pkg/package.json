@@ -1,15 +1,23 @@
 {
   "name": "web",
   "type": "module",
+  "collaborators": [
+    "xiaowangdeqilin and hypixel-api-web contributors"
+  ],
   "description": "Rust/WASM front-end for Hypixel player & SkyBlock statistics",
   "version": "0.1.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaowangdeqilin/hypixel-api-web"
+  },
   "files": [
     "web_bg.wasm",
     "web.js",
     "web.d.ts"
   ],
   "main": "web.js",
+  "homepage": "https://xiaowangdeqilin.github.io/hypixel-api-web/",
   "types": "web.d.ts",
   "sideEffects": [
     "./snippets/*"
