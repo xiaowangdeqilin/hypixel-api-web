@@ -660,3 +660,133 @@ pub struct SkillLevel {
     #[serde(rename = "totalExpRequired", default)]
     pub total_exp_required: f64,
 }
+
+// ---------------------------------------------------------------------------
+// Third-party data source models (sky.coflnet.com/api, api.mcsrvstat.us)
+// Data from these endpoints is NOT from Hypixel official API; display a
+// reliability disclaimer wherever it is used.
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CoflnetPlayerMatch {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub uuid: String,
+    #[serde(rename = "hitCount", default)]
+    pub hit_count: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CoflnetActiveAuction {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub uuid: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub tag: String,
+    #[serde(rename = "itemName", default, deserialize_with = "deserialize_null_default")]
+    pub item_name: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub tier: String,
+    #[serde(default)]
+    pub bin: bool,
+    #[serde(rename = "startingBid", default)]
+    pub starting_bid: f64,
+    #[serde(rename = "highestBidAmount", default)]
+    pub highest_bid_amount: f64,
+    #[serde(default)]
+    pub start: Option<String>,
+    #[serde(default)]
+    pub end: Option<String>,
+    #[serde(default)]
+    pub count: Option<i64>,
+    #[serde(rename = "auctioneerId", default, deserialize_with = "deserialize_null_default")]
+    pub auctioneer_id: String,
+    #[serde(rename = "playerName", default, deserialize_with = "deserialize_null_default")]
+    pub player_name: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CoflnetAuctionsPage {
+    #[serde(default)]
+    pub items: Vec<CoflnetActiveAuction>,
+    #[serde(default)]
+    pub total: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CoflnetAuctionCount {
+    #[serde(default)]
+    pub count: i64,
+    #[serde(default)]
+    pub ready: Option<bool>,
+    #[serde(rename = "snapshotAt", default)]
+    pub snapshot_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CoflnetMayorPerk {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub minister: Option<bool>,
+}
+
+/// 将第三方 API 中可能出现的 `null` 字段反序列化为类型默认值。
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    let opt = Option::<T>::deserialize(deserializer)?;
+    Ok(opt.unwrap_or_default())
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CoflnetMayorWinner {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub name: String,
+    #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub perks: Vec<CoflnetMayorPerk>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CoflnetMayorTerm {
+    #[serde(default)]
+    pub winner: Option<CoflnetMayorWinner>,
+    #[serde(default)]
+    pub start: Option<String>,
+    #[serde(default)]
+    pub end: Option<String>,
+    #[serde(default)]
+    pub year: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct McsrvstatMotd {
+    #[serde(default)]
+    pub clean: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct McsrvstatPlayers {
+    #[serde(default)]
+    pub online: i64,
+    #[serde(default)]
+    pub max: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct McsrvstatResponse {
+    #[serde(default)]
+    pub online: bool,
+    #[serde(default)]
+    pub players: Option<McsrvstatPlayers>,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub motd: Option<McsrvstatMotd>,
+}

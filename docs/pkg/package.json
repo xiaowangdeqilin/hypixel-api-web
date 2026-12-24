@@ -5,7 +5,7 @@
     "xiaowangdeqilin and hypixel-api-web contributors"
   ],
   "description": "Rust/WASM front-end for Hypixel player & SkyBlock statistics",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "repository": {
     "type": "git",

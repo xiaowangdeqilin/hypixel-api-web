@@ -2,6 +2,7 @@
 //! All requests go directly from the user's browser to the upstream API.
 //! The user's API key is only sent in the `API-Key` header and never persisted by this module.
 
+use crate::state::DataSource;
 use hypixel_core::models::*;
 use serde::de::DeserializeOwned;
 use std::cell::{Cell, RefCell};
@@ -10,6 +11,10 @@ use wasm_bindgen::JsCast;
 use web_sys::{Headers, Request, RequestInit, RequestMode, Response};
 
 pub const HYPIXEL_BASE: &str = "https://api.hypixel.net/v2";
+/// 第三方数据源（Coflnet）公开 API，免 Hypixel API Key，但数据来自其它网站。
+pub const COFLNET_BASE: &str = "https://sky.coflnet.com/api";
+/// 第三方 Minecraft 服务器状态查询，免 Key。
+pub const MCSRVSTAT_URL: &str = "https://api.mcsrvstat.us/3/mc.hypixel.net";
 const REQUEST_TIMEOUT_MS: u32 = 20_000;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -50,6 +55,16 @@ impl ApiError {
 thread_local! {
     static CACHE: RefCell<BTreeMap<String, (f64, String)>> = const { RefCell::new(BTreeMap::new()) };
     static LAST_RATE_LIMIT: Cell<RateLimit> = const { Cell::new(RateLimit { limit: None, remaining: None, reset: None }) };
+    static DATA_SOURCE: Cell<DataSource> = const { Cell::new(DataSource::Official) };
+}
+
+pub fn data_source() -> DataSource {
+    DATA_SOURCE.with(|c| c.get())
+}
+
+pub fn set_data_source(source: DataSource) {
+    DATA_SOURCE.with(|c| c.set(source));
+    clear_cache();
 }
 
 pub fn rate_limit() -> RateLimit {
@@ -259,6 +274,34 @@ pub async fn resolve_player(input: &str) -> Result<PlayerUuid, ApiError> {
             skin_texture: None,
         });
     }
+    if data_source() == DataSource::ThirdParty {
+        let url = format!(
+            "{}/search/player/{}",
+            COFLNET_BASE,
+            urlencoding(trimmed)
+        );
+        let matches: Vec<CoflnetPlayerMatch> = get_cached(&url, None, 600).await?;
+        let found = matches
+            .iter()
+            .find(|m| m.name.eq_ignore_ascii_case(trimmed))
+            .or_else(|| matches.first())
+            .filter(|m| m.uuid.len() == 32);
+        if let Some(m) = found {
+            let dashed = normalize_uuid(&m.uuid);
+            return Ok(PlayerUuid {
+                id: dashed.clone(),
+                raw_id: dashed.replace('-', ""),
+                username: m.name.clone(),
+                avatar: Some(format!("https://crafthead.net/avatar/{}", dashed)),
+                skin_texture: None,
+            });
+        }
+        return Err(ApiError::new(format!(
+            "第三方数据源（Coflnet）未找到玩家「{}」",
+            trimmed
+        )));
+    }
+
     let url = format!(
         "https://playerdb.co/api/player/minecraft/{}",
         urlencoding(trimmed)
@@ -379,6 +422,56 @@ pub async fn fetch_skills_resource() -> Result<SkillsResource, ApiError> {
         get_cached(&format!("{}/resources/skyblock/skills", HYPIXEL_BASE), None, 86_400).await?;
     ensure_success(&resp, resp.success, &resp.cause)?;
     Ok(resp)
+}
+
+// ---------------------------------------------------------------------------
+// Third-party endpoints (sky.coflnet.com/api, api.mcsrvstat.us)
+// These endpoints are provided by external websites, not Hypixel official API.
+// ---------------------------------------------------------------------------
+
+pub async fn fetch_coflnet_auctions(
+    page_size: usize,
+    page: usize,
+) -> Result<CoflnetAuctionsPage, ApiError> {
+    let url = format!(
+        "{}/auctions/active/filter?pageSize={}&page={}",
+        COFLNET_BASE,
+        page_size.clamp(1, 200),
+        page
+    );
+    get_cached(&url, None, 60).await
+}
+
+pub async fn fetch_coflnet_auction_count() -> Result<CoflnetAuctionCount, ApiError> {
+    get_cached(&format!("{}/auctions/active/count", COFLNET_BASE), None, 60).await
+}
+
+pub async fn fetch_coflnet_mayor() -> Result<Vec<CoflnetMayorTerm>, ApiError> {
+    get_cached(&format!("{}/mayor", COFLNET_BASE), None, 600).await
+}
+
+#[allow(dead_code)]
+pub async fn fetch_coflnet_price(tag: &str) -> Result<serde_json::Value, ApiError> {
+    get_cached(
+        &format!("{}/item/price/{}/current", COFLNET_BASE, urlencoding(tag)),
+        None,
+        60,
+    )
+    .await
+}
+
+#[allow(dead_code)]
+pub async fn fetch_coflnet_player_auctions(uuid: &str) -> Result<serde_json::Value, ApiError> {
+    get_cached(
+        &format!("{}/player/{}/auctions", COFLNET_BASE, uuid.replace('-', "")),
+        None,
+        120,
+    )
+    .await
+}
+
+pub async fn fetch_mcsrvstat() -> Result<McsrvstatResponse, ApiError> {
+    get_cached(MCSRVSTAT_URL, None, 60).await
 }
 
 fn urlencoding(s: &str) -> String {

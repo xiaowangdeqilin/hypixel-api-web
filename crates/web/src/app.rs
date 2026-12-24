@@ -2,7 +2,7 @@
 
 use crate::api::{self, RateLimit};
 use crate::components::header::Header;
-use crate::state::{self, parse_route, Route, Section, Settings, Theme};
+use crate::state::{self, parse_route, DataSource, Route, Section, Settings, Theme};
 use crate::views::compare::CompareView;
 use crate::views::guild::GuildView;
 use crate::views::market::MarketView;
@@ -187,6 +187,19 @@ pub fn App() -> Html {
         })
     };
 
+    let on_data_source_change = {
+        let settings = settings.clone();
+        let refresh_tick = refresh_tick.clone();
+        Callback::from(move |data_source: DataSource| {
+            let mut next = (*settings).clone();
+            next.data_source = data_source;
+            next.save();
+            api::clear_cache();
+            refresh_tick.set(*refresh_tick + 1);
+            settings.set(next);
+        })
+    };
+
     let on_refresh = {
         let refresh_tick = refresh_tick.clone();
         Callback::from(move |_| {
@@ -224,6 +237,8 @@ pub fn App() -> Html {
             rate_limit={(*rate_limit).clone()}
             search_value={(*search_value).clone()}
             on_navigate={navigate.clone()}
+            data_source={settings.data_source}
+            on_data_source_change={on_data_source_change.clone()}
             on_api_key_change={on_api_key_change}
             on_clear_key={on_clear_key}
             on_toggle_remember={on_toggle_remember}
@@ -238,6 +253,13 @@ pub fn App() -> Html {
         html! { <MarketView key={key.clone()} /> }
     } else if route.section == Section::Server {
         html! { <ServerView key={key.clone()} /> }
+    } else if settings.data_source == DataSource::ThirdParty
+        && matches!(
+            route.section,
+            Section::Player | Section::SkyBlock | Section::Guild | Section::Compare
+        )
+    {
+        third_party_limited_view(&on_data_source_change)
     } else if route.section == Section::Compare {
         html! { <CompareView key={key.clone()} api_key={settings.api_key.clone()} /> }
     } else if let Some(err) = (*resolve_error).as_ref() {
@@ -271,12 +293,12 @@ pub fn App() -> Html {
                 <GuildView key={key} player={player} api_key={settings.api_key.clone()} />
             }
         } else {
-            welcome_view(&navigate, &on_search_submit, &settings.api_key)
+            welcome_view(&navigate, &on_search_submit, &settings.api_key, settings.data_source)
         }
     } else if route.section == Section::SkyBlock || route.section == Section::Guild {
         player_prompt_view(&on_search_submit)
     } else {
-        welcome_view(&navigate, &on_search_submit, &settings.api_key)
+        welcome_view(&navigate, &on_search_submit, &settings.api_key, settings.data_source)
     };
 
     html! {
@@ -288,9 +310,50 @@ pub fn App() -> Html {
             <footer class="footer">
                 <div class="container">
                     <span>{ "Hypixel 数据终端 · 纯 Rust / WebAssembly 构建 · 非官方项目，与 Hypixel Networks 无关联" }</span>
-                    <span class="muted">{ "数据来源：api.hypixel.net · 玩家密钥仅保存在本地浏览器" }</span>
+                    <span class="muted">
+                        { if settings.data_source == DataSource::ThirdParty {
+                            "第三方数据来源：sky.coflnet.com / api.mcsrvstat.us（非官方，请自行甄别可靠性）"
+                        } else {
+                            "数据来源：api.hypixel.net · 玩家密钥仅保存在本地浏览器"
+                        } }
+                    </span>
                 </div>
             </footer>
+        </div>
+    }
+}
+
+fn third_party_limited_view(on_data_source_change: &Callback<DataSource>) -> Html {
+    let back_to_official = {
+        let cb = on_data_source_change.clone();
+        Callback::from(move |_| cb.emit(DataSource::Official))
+    };
+
+    html! {
+        <div class="container">
+            { crate::components::common::alert("warn", "第三方数据源当前覆盖范围有限",
+                "第三方数据源当前仅覆盖「玩家名检索、市场行情（Coflnet 拍卖/市长）与服务器在线人数（mcsrvstat）」，可前往顶部「◉ 市场行情」与「▤ 服务器」查看。") }
+            <div class="card">
+                <div class="card-body">
+                    <p>{ "完整 SkyBlock 档案、玩家战绩、公会与净值对比仍需切换回官方 Hypixel API 并填写你自己的 Key。" }</p>
+                    <p class="datasource-note" style="margin-top: 10px;">
+                        { "此数据来自于其它网站，请自行甄别可靠性；数据可能存在延迟、缺失或与官方不一致，本站不保证准确性。第三方提供方为 " }
+                        <a href="https://sky.coflnet.com" target="_blank" rel="noopener noreferrer">{ "sky.coflnet.com" }</a>
+                        { " 与 " }
+                        <a href="https://api.mcsrvstat.us" target="_blank" rel="noopener noreferrer">{ "api.mcsrvstat.us" }</a>
+                        { "。" }
+                    </p>
+                    <div class="btn-row" style="margin-top: 14px;">
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            onclick={back_to_official}
+                        >
+                            { "切换回官方 API" }
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
     }
 }
@@ -325,6 +388,7 @@ fn welcome_view(
     navigate: &Callback<Section>,
     on_search: &Callback<String>,
     api_key: &str,
+    data_source: DataSource,
 ) -> Html {
     let cards = vec![
         ("◈", "玩家总览", "Network 等级、成就、游戏时长、在线状态与各小游戏战绩"),
@@ -364,7 +428,21 @@ fn welcome_view(
         })
         .collect::<Vec<Html>>();
 
-    let key_hint = if api_key.trim().is_empty() {
+    let key_hint = if data_source == DataSource::ThirdParty {
+        html! {
+            <>
+                { crate::components::common::alert("warn", "当前使用第三方数据源",
+                    "第三方模式仅覆盖玩家名检索、市场行情（Coflnet 拍卖/市长）与服务器在线人数（mcsrvstat），无需 Hypixel API Key。完整 SkyBlock 档案、玩家战绩、公会与净值对比仍需切换回官方 Hypixel API 并填写你自己的 Key。") }
+                <div class="datasource-note" style="margin: -4px 0 12px;">
+                    { "此数据来自于其它网站，请自行甄别可靠性；数据可能存在延迟、缺失或与官方不一致，本站不保证准确性。第三方提供方为 " }
+                    <a href="https://sky.coflnet.com" target="_blank" rel="noopener noreferrer">{ "sky.coflnet.com" }</a>
+                    { " 与 " }
+                    <a href="https://api.mcsrvstat.us" target="_blank" rel="noopener noreferrer">{ "api.mcsrvstat.us" }</a>
+                    { "。" }
+                </div>
+            </>
+        }
+    } else if api_key.trim().is_empty() {
         html! {
             { crate::components::common::alert("warn", "请先填写你的 Hypixel API Key",
                 "在顶部输入框粘贴从 hypixel.net/settings → API Settings 创建的密钥。密钥仅保存在你的浏览器本地，查询时直接发送给 api.hypixel.net，不会经过任何第三方服务器。") }
@@ -393,7 +471,13 @@ fn welcome_view(
                     </div>
                     <div class="btn-row">
                         <button class="btn btn-primary" onclick={goto_skyblock}>{ "✦ 进入 SkyBlock 分区" }</button>
-                        <button class="btn btn-ghost" onclick={goto_market}>{ "◉ 查看市场行情（免 Key）" }</button>
+                        <button class="btn btn-ghost" onclick={goto_market}>
+                            { if data_source == DataSource::ThirdParty {
+                                "◉ 查看第三方市场行情"
+                            } else {
+                                "◉ 查看市场行情（免 Key）"
+                            } }
+                        </button>
                     </div>
                 </div>
             </section>

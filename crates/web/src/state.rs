@@ -10,6 +10,39 @@ const KEY_SESSION: &str = "hypixel_api_key_session";
 const KEY_LOCAL: &str = "hypixel_api_key_remember";
 const KEY_THEME: &str = "hypixel_theme";
 const KEY_REMEMBER: &str = "hypixel_remember_key";
+const KEY_DATASOURCE: &str = "hypixel_data_source";
+
+/// 用户可选的数据来源。第三方数据源来自其它网站，需在界面提示可靠性风险。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DataSource {
+    #[default]
+    Official,
+    ThirdParty,
+}
+
+impl DataSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DataSource::Official => "official",
+            DataSource::ThirdParty => "third_party",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Self {
+        match s {
+            "third_party" => DataSource::ThirdParty,
+            _ => DataSource::Official,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn label(self) -> &'static str {
+        match self {
+            DataSource::Official => "官方 Hypixel API",
+            DataSource::ThirdParty => "第三方 API（Coflnet）",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Theme {
@@ -32,6 +65,7 @@ pub struct Settings {
     pub api_key: String,
     pub remember_key: bool,
     pub theme: Theme,
+    pub data_source: DataSource,
 }
 
 impl Default for Settings {
@@ -40,6 +74,7 @@ impl Default for Settings {
             api_key: String::new(),
             remember_key: false,
             theme: Theme::Dark,
+            data_source: DataSource::Official,
         }
     }
 }
@@ -86,16 +121,26 @@ impl Settings {
             Some("light") => Theme::Light,
             _ => Theme::Dark,
         };
+        let data_source = DataSource::from_str(
+            get_item(false, KEY_DATASOURCE)
+                .or_else(|| get_item(true, KEY_DATASOURCE))
+                .as_deref()
+                .unwrap_or("official"),
+        );
+        crate::api::set_data_source(data_source);
         Self {
             api_key,
             remember_key,
             theme,
+            data_source,
         }
     }
 
     pub fn save(&self) {
         set_item(true, KEY_REMEMBER, if self.remember_key { "1" } else { "0" });
         set_item(true, KEY_THEME, self.theme.as_str());
+        set_item(true, KEY_DATASOURCE, self.data_source.as_str());
+        crate::api::set_data_source(self.data_source);
         if self.api_key.trim().is_empty() {
             self.clear_key();
         } else if self.remember_key {
