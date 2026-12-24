@@ -88,6 +88,39 @@ jobs:
         shell: bash
         run: ${{ matrix.command }}
 
+      - name: Smoke test Windows package
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          $test = Join-Path $env:RUNNER_TEMP 'haw-smoke'
+          if (Test-Path -LiteralPath $test) { Remove-Item -LiteralPath $test -Recurse -Force }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $test -Force
+          $pkg = Join-Path $test 'hypixel-api-web-windows-x64'
+          foreach ($ps1 in Get-ChildItem -Path $pkg -Recurse -Filter *.ps1) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($ps1.FullName, [ref]$null, [ref]$errors)
+            if ($errors.Count -gt 0) { throw "PowerShell syntax error in $($ps1.Name): $errors" }
+          }
+          $proc = Start-Process -FilePath 'powershell' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pkg 'server.ps1'),
+            '-Root', (Join-Path $pkg 'app'), '-Port', '8791'
+          ) -PassThru -WindowStyle Hidden
+          $ok = $false
+          try {
+            for ($i = 0; $i -lt 20; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8791/pkg/web_bg.wasm' -UseBasicParsing -TimeoutSec 2
+                if ($r.StatusCode -eq 200 -and $r.Headers['Content-Type'] -like '*application/wasm*') { $ok = $true; break }
+              } catch { }
+            }
+          } finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
+          if (-not $ok) { throw 'Windows server.ps1 smoke test failed' }
+          Write-Host 'Windows package smoke test OK'
+
       - name: Upload ${{ matrix.platform }} package
         uses: actions/upload-artifact@v4
         with:
