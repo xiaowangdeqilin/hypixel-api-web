@@ -102,23 +102,29 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($ps1.FullName, [ref]$null, [ref]$errors)
             if ($errors.Count -gt 0) { throw "PowerShell syntax error in $($ps1.Name): $errors" }
           }
+          $outLog = Join-Path $env:RUNNER_TEMP 'haw-server.out'
+          $errLog = Join-Path $env:RUNNER_TEMP 'haw-server.err'
           $proc = Start-Process -FilePath 'powershell' -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pkg 'server.ps1'),
             '-Root', (Join-Path $pkg 'app'), '-Port', '8791'
-          ) -PassThru -WindowStyle Hidden
+          ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog
           $ok = $false
+          $lastErr = ''
           try {
             for ($i = 0; $i -lt 20; $i++) {
               Start-Sleep -Milliseconds 500
               try {
                 $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8791/pkg/web_bg.wasm' -UseBasicParsing -TimeoutSec 2
                 if ($r.StatusCode -eq 200 -and $r.Headers['Content-Type'] -like '*application/wasm*') { $ok = $true; break }
-              } catch { }
+                $lastErr = "Unexpected response: $($r.StatusCode) $($r.Headers['Content-Type'])"
+              } catch { $lastErr = $_.Exception.Message }
             }
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
-          if (-not $ok) { throw 'Windows server.ps1 smoke test failed' }
+          Write-Host "--- server stdout ---"; if (Test-Path $outLog) { Get-Content $outLog }
+          Write-Host "--- server stderr ---"; if (Test-Path $errLog) { Get-Content $errLog }
+          if (-not $ok) { throw "Windows server.ps1 smoke test failed: $lastErr" }
           Write-Host 'Windows package smoke test OK'
 
       - name: Upload ${{ matrix.platform }} package
