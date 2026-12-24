@@ -34,7 +34,8 @@ try {
     $zip = Join-Path $OutputDir "$artifact.zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($pkgDir, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+    # includeBaseDirectory = $true: 与 Linux/macOS 包一致，zip 内含顶层目录
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($pkgDir, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 
     Write-Host "==> 已生成 Windows 安装包"
     Get-Item -LiteralPath $zip | Select-Object FullName, Length
