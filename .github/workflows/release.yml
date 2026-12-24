@@ -1,0 +1,122 @@
+name: Build Cross-Platform Release Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Target release tag (e.g. v0.1.0)'
+        required: false
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-packages
+  cancel-in-progress: false
+
+jobs:
+  build-site:
+    name: Build Rust/WASM site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked
+
+      - name: Build and verify
+        run: bash scripts/build.sh
+
+      - name: Upload built site
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: docs
+          if-no-files-found: error
+
+  package:
+    name: Package (${{ matrix.platform }})
+    needs: build-site
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-latest
+            command: bash scripts/packaging/package.sh linux dist
+          - platform: macos
+            os: macos-latest
+            command: bash scripts/packaging/package.sh macos dist
+          - platform: windows
+            os: windows-latest
+            command: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/packaging/package.ps1 -OutputDir dist
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download built site
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: docs
+
+      - name: Verify site artifact
+        shell: bash
+        run: |
+          test -f docs/index.html
+          test -f docs/pkg/web_bg.wasm
+          test -f docs/pkg/web.js
+          echo "Site artifact OK"
+
+      - name: Build ${{ matrix.platform }} package
+        shell: bash
+        run: ${{ matrix.command }}
+
+      - name: Upload ${{ matrix.platform }} package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Attach packages to Release
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pkg-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify packages
+        run: |
+          ls -lh dist
+          for f in dist/*.zip dist/*.tar.gz; do
+            [ -s "$f" ] || { echo "Empty package: $f" >&2; exit 1; }
+          done
+
+      - name: Upload Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+          files: dist/*
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
