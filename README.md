@@ -98,14 +98,17 @@ python3 -m http.server 8000 -d docs
 
 ## 一键安装包
 
-无需 Rust 工具链即可运行预编译版本：
+无需 Rust 工具链即可运行预编译版本。从 [Releases](https://github.com/xiaowangdeqilin/hypixel-api-web/releases) 下载对应平台的安装包：
 
-| 平台 | 命令 |
-| --- | --- |
-| Linux / macOS | `./install.sh`（安装并启动）或 `./start.sh`（免安装预览） |
-| Windows | 双击 `start.bat`，或 `powershell -ExecutionPolicy Bypass -File install.ps1` |
+| 平台 | Release 资产 | 使用方式 |
+| --- | --- | --- |
+| Linux (x64) | `hypixel-api-web-linux-x64.zip` / `.tar.gz` | `./install.sh`（安装并启动）或 `./start.sh`（免安装预览），支持 `--port`、`--no-start`、`--prefix` |
+| macOS (Apple Silicon / Intel) | `hypixel-api-web-macos-universal.zip` / `.tar.gz` | 双击 `install.command` 或 `start.command`，也可执行 `./install.sh`；站点为 WebAssembly，与 CPU 架构无关 |
+| Windows (x64) | `hypixel-api-web-windows-x64.zip` | 双击 `start.bat` 安装并启动，或 `install.bat` 仅安装；无 Python 时自动使用内置 .NET 静态服务器 |
 
-安装包内含 `app/` 预编译站点、`LICENSE` 与说明文档，安装过程完全离线，不联网、不收集数据。默认访问 `http://127.0.0.1:8080/`。
+安装包内含 `app/` 预编译站点、`LICENSE` 与平台专属说明，安装过程完全离线，不联网、不收集数据。默认访问 `http://127.0.0.1:8080/`。本地静态服务器均为零第三方依赖实现，并正确设置 `application/wasm` MIME 类型。
+
+三平台安装包由 `.github/workflows/release.yml` 在 Linux / macOS / Windows 原生 Runner 上自动构建并附加到 Release：推送 `v*` 标签或手动触发工作流即可重新打包发布。打包脚本位于 `scripts/packaging/`，可本地复现。
 
 从源码构建则需要 Rust 1.100+、`wasm32-unknown-unknown` 目标与 `wasm-pack`，执行 `bash scripts/build.sh`。
 
