@@ -57,8 +57,10 @@ jobs:
           - platform: linux
             os: ubuntu-latest
             command: bash scripts/packaging/package.sh linux dist
+          # 产物为平台无关的静态脚本 + WebAssembly；用 Ubuntu Runner 打包以避免
+          # GitHub 免费额度 macOS Runner 长时间排队，同时保留 Unix 可执行权限位。
           - platform: macos
-            os: macos-latest
+            os: ubuntu-latest
             command: bash scripts/packaging/package.sh macos dist
           - platform: windows
             os: windows-latest

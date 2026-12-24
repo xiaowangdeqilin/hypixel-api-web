@@ -32,6 +32,7 @@ cp "$ROOT/LICENSE" "$PKG_DIR/LICENSE"
 chmod +x "$PKG_DIR"/*.sh "$PKG_DIR"/*.command 2>/dev/null || true
 
 mkdir -p "$OUT_DIR"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 ZIP="$OUT_DIR/$ARTIFACT.zip"
 TAR="$OUT_DIR/$ARTIFACT.tar.gz"
 rm -f "$ZIP" "$TAR"
